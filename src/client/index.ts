@@ -21,6 +21,9 @@ import { createElement } from 'react'
 // (the unified Session status snapshot).
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+// Type-only: declares the `uiSession.sessionStatus` sub-service this plugin
+// injects. It is installed by a separate Client plugin on 0.2.3-alpha.4.
+import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 // Type-only: pulls `ctx.uiWorkspace` (reveal a Session from a notification click).
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 // Type-only: pulls `ctx.configForms` (the client settings transport).
@@ -52,8 +55,22 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 export type { NotifyPrefs } from './prefs.ts'
 export type { NotifyKey } from './locales.ts'
 
-/** Required services: the Session list and status snapshot, slots, and copy. */
-export const inject = ['sessions', 'uiSession', 'slots', 'locale', 'configForms'] as const
+/**
+ * Required services: the Session list and status snapshot, slots, and copy.
+ *
+ * `uiSession.sessionStatus` is a nested Cordis service on 0.2.3-alpha.4; the
+ * Session-status plugin that provides it loads independently of `uiSession`,
+ * so naming only `uiSession` would let `apply` run before the snapshot exists
+ * (the reported `getSnapshot` of undefined).
+ */
+export const inject = [
+  'sessions',
+  'uiSession',
+  'uiSession.sessionStatus',
+  'slots',
+  'locale',
+  'configForms',
+] as const
 
 /** Localization namespace, identical to the plugin's Cordis entry id. */
 export { NS } from './prefs.ts'
