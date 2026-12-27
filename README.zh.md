@@ -4,7 +4,7 @@
 
 为 DeepSeek Harness（DSH）Web 提供桌面通知和自定义 HTTP 推送。在任务结束或需要你处理时提醒你，并支持从桌面通知返回对应会话。
 
-本项目是独立插件，使用 MIT 许可证。此版本面向 npm 发布的 `@deepseek-ai/dsh@0.4.0-alpha.1`。
+本项目是独立插件，使用 MIT 许可证。此版本面向 npm 发布的 `@deepseek-ai/dsh@0.4.0-rc.1`。
 
 ## 功能
 
@@ -26,7 +26,7 @@
 已发布到 npm，可直接安装，无需先从源码构建：
 
 ```sh
-dsh plugin --profile web add http://127.0.0.1:3000/haruto/dsh-notify/releases/download/v0.4.4/mill413-dsh-notify-0.4.4.tgz
+dsh plugin --profile web add http://127.0.0.1:3000/haruto/dsh-notify/releases/download/v0.4.5/mill413-dsh-notify-0.4.5.tgz
 ```
 
 请使用实际运行目标 profile 的 DSH CLI。如果通过 Launcher 运行，使用配置中的 `DSH_LAUNCHER_DSH_COMMAND`，并保持相同的 `DSH_HOME` 与 profile。插件自带 bundle patch，不需要手工修改宿主或 profile 文件。
