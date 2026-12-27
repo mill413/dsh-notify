@@ -26,7 +26,7 @@
 已发布到 npm，可直接安装，无需先从源码构建：
 
 ```sh
-dsh plugin --profile web add http://127.0.0.1:3000/haruto/dsh-notify/releases/download/v0.4.5/mill413-dsh-notify-0.4.5.tgz
+dsh plugin --profile web add @mill413/dsh-notify@0.4.6
 ```
 
 请使用实际运行目标 profile 的 DSH CLI。如果通过 Launcher 运行，使用配置中的 `DSH_LAUNCHER_DSH_COMMAND`，并保持相同的 `DSH_HOME` 与 profile。插件自带 bundle patch，不需要手工修改宿主或 profile 文件。

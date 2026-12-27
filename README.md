@@ -11,7 +11,7 @@ This release targets npm **DSH 0.4.0-rc.1**. MIT licensed.
 The plugin is published on npm; no source build is needed:
 
 ```sh
-dsh plugin --profile web add http://127.0.0.1:3000/haruto/dsh-notify/releases/download/v0.4.5/mill413-dsh-notify-0.4.5.tgz
+dsh plugin --profile web add @mill413/dsh-notify@0.4.6
 ```
 
 Use the DSH CLI that runs your target profile, with the same `DSH_HOME`. If you use Launcher, use its configured `DSH_LAUNCHER_DSH_COMMAND`. The package includes its bundle patch; do not edit the host or profile manually.
