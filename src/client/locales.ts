@@ -2,10 +2,13 @@
 
 export const zh = {
   'card.title': '桌面通知',
+  'card.section.desktop': '桌面通知',
   'card.description': '任务完成或需要你处理时，通过浏览器发送系统通知，也可推送给自己配置的 HTTP 接口。',
   'card.expand': '展开',
   'card.collapse': '收起',
   'card.unsaved': '未保存',
+  'card.discard': '放弃更改',
+  'card.unavailable': '设置服务暂不可用。',
   'card.readOnly': '设置只读，无法保存。',
   'card.saving': '保存中…',
   'card.save': '保存',
@@ -84,10 +87,13 @@ export const zh = {
 
 export const en = {
   'card.title': 'Desktop notifications',
+  'card.section.desktop': 'Desktop notifications',
   'card.description': 'Send a browser system notification when a task finishes or needs you, and optionally deliver it to a custom HTTP endpoint.',
   'card.expand': 'Expand',
   'card.collapse': 'Collapse',
   'card.unsaved': 'Unsaved',
+  'card.discard': 'Discard changes',
+  'card.unavailable': 'Settings are currently unavailable.',
   'card.readOnly': 'Settings are read-only and cannot be saved.',
   'card.saving': 'Saving…',
   'card.save': 'Save',

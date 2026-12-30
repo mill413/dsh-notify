@@ -1,27 +1,30 @@
 /**
- * Settings card contributed by `dsh-notify`, rendered on this plugin's page in
- * the Plugins settings section (`plugins.bundle.config`).
+ * Settings view contributed by `dsh-notify`, rendered directly inside this
+ * plugin's Settings tab in the Plugins detail page (`plugins.bundle.config`).
  *
- * It mirrors the harness plugin-card chrome — a disclosure header naming the
- * plugin, a body disclosing its fields, a footer carrying the save — through an
- * injected stylesheet, so the card reads as one of the settings panel's own
- * rather than an add-on.
+ * It mounts straight onto DSH's native `SettingsForm` (no extra collapsible
+ * card wrapper) and reuses native `Tag`, `Switch`, `Input`, `Menu`, and
+ * `Button` primitives so the page reads identically to shipped DSH 0.4 plugin
+ * settings pages.
  *
- * Besides the persisted toggles the card owns the *permission* conversation,
- * because that state is not the plugin's to persist: it belongs to the browser
- * and can be revoked outside this page at any time.
+ * Besides the persisted preferences the view owns the browser notification
+ * *permission* flow, because that state belongs to the browser and can be
+ * revoked outside this page at any time.
  */
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ensureCardStyle } from './settings-style.ts'
 import {
+  Button,
   IconChevronDownOutlineRegular,
   IconCloseOutlineRegular,
   IconPlusOutlineRegular,
-  Button,
-  Menu,
   Input,
+  Menu,
+  SettingsForm,
   Switch,
+  Tag,
+  type TagTone,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   adoptDraft,
@@ -38,7 +41,7 @@ import type { PushTestDraft, PushTestOutcome } from './push-client.ts'
 import type { TriggerRecord, TriggerLog } from './trigger-log.ts'
 import type { NotifyKey } from './locales.ts'
 
-/** Dependencies injected by the card's slot registration. */
+/** Dependencies injected by the view's slot registration. */
 export interface NotifySettingsCardInjected {
   /** Live handle over this plugin entry's Config. */
   prefs: PrefsLive
@@ -56,7 +59,7 @@ export interface NotifySettingsCardInjected {
   testPush: (draft: PushTestDraft) => Promise<PushTestOutcome>
 }
 
-/** The persistence-backed toggles, in display order. */
+/** The persistence-backed desktop notification toggles, in display order. */
 const FIELDS: ReadonlyArray<{ key: NotifyToggleKey; label: NotifyKey; hint: NotifyKey }> = [
   { key: 'enabled', label: 'card.field.enabled', hint: 'card.field.enabled.desc' },
   { key: 'notifyOnComplete', label: 'card.field.notifyOnComplete', hint: 'card.field.notifyOnComplete.desc' },
@@ -73,6 +76,15 @@ const PERMISSION_LABEL: Record<NotifyPermission, NotifyKey> = {
   insecure: 'perm.insecure',
 }
 
+/** Permission state → native Tag tone. */
+const PERMISSION_TONE: Record<NotifyPermission, TagTone> = {
+  granted: 'success',
+  default: 'neutral',
+  denied: 'danger',
+  unsupported: 'danger',
+  insecure: 'danger',
+}
+
 /** Permission state → its explanatory copy. */
 const PERMISSION_HINT: Record<NotifyPermission, NotifyKey> = {
   granted: 'perm.hint.granted',
@@ -82,11 +94,11 @@ const PERMISSION_HINT: Record<NotifyPermission, NotifyKey> = {
   insecure: 'perm.hint.insecure',
 }
 
-/** Render the dsh-notify settings card. */
+/** Render the dsh-notify settings form directly in the plugin detail Settings tab. */
 export function NotifySettingsCard(props: Partial<NotifySettingsCardInjected>): React.ReactElement | null {
   const { prefs, t, triggers, environment, requestPermission, showTest, testPush } = props
+  const idBase = useId()
   const persistedRef = useRef<NotifyPrefs | null>(null)
-  const [open, setOpen] = useState(false)
   const [methodOpen, setMethodOpen] = useState(false)
   const [persisted, setPersisted] = useState<NotifyPrefs | null>(null)
   const [draft, setDraft] = useState<NotifyPrefs>(PREFS_DEFAULTS)
@@ -111,7 +123,7 @@ export function NotifySettingsCard(props: Partial<NotifySettingsCardInjected>): 
       const previous = persistedRef.current
       setPersisted(value)
       setWritable(prefs.writable())
-      setDraft((draft) => adoptDraft(draft, value, previous))
+      setDraft((current) => adoptDraft(current, value, previous))
       persistedRef.current = value
     }
     read()
@@ -135,6 +147,13 @@ export function NotifySettingsCard(props: Partial<NotifySettingsCardInjected>): 
     return triggers.subscribe(read)
   }, [triggers])
 
+  const discard = useCallback((): void => {
+    setMethodOpen(false)
+    setFailed(false)
+    setPushNotice(null)
+    if (persistedRef.current !== null) setDraft(persistedRef.current)
+  }, [])
+
   if (prefs === undefined || t === undefined || persisted === null) return null
 
   // One structural comparison over the whole document: the endpoint fields are
@@ -142,6 +161,16 @@ export function NotifySettingsCard(props: Partial<NotifySettingsCardInjected>): 
   const dirty = !samePrefs(draft, persisted)
   const disabled = !writable || saving
   const permission = env?.permission ?? 'default'
+
+  const urlId = `${idBase}-url`
+  const urlHintId = `${idBase}-url-hint`
+  const methodId = `${idBase}-method`
+  const methodHintId = `${idBase}-method-hint`
+  const bodyId = `${idBase}-body`
+  const bodyHintId = `${idBase}-body-hint`
+  const bodyVarsId = `${idBase}-body-vars`
+  const iconId = `${idBase}-icon`
+  const iconHintId = `${idBase}-icon-hint`
 
   const save = (): void => {
     if (!dirty || disabled) return
@@ -170,7 +199,7 @@ export function NotifySettingsCard(props: Partial<NotifySettingsCardInjected>): 
   }
 
   const runTest = (): void => {
-    if (testPush === undefined || t === undefined) return
+    if (testPush === undefined) return
     setPushNotice(null)
     setTesting(true)
     void testPush({
@@ -198,243 +227,274 @@ export function NotifySettingsCard(props: Partial<NotifySettingsCardInjected>): 
 
   const test = (): void => {
     setNotice(null)
-    if (showTest === undefined || t === undefined) return
+    if (showTest === undefined) return
     const shown = showTest(t('notify.test.title'), t('notify.test.body'))
     setNotice(shown ? 'action.testSent' : 'action.testFailed')
     setEnv(environment?.() ?? null)
   }
 
-  const badgeClass = permission === 'granted'
-    ? 'dsn-badge dsn-badgeOk'
-    : permission === 'default' ? 'dsn-badge' : 'dsn-badge dsn-badgeBad'
-
   return (
-    <li className={open ? 'dsn-card dsn-cardOpen' : 'dsn-card'}>
-      <Button
-        type="button"
-        className="dsn-header"
-        aria-expanded={open}
-        aria-label={`${t(open ? 'card.collapse' : 'card.expand')}: ${t('card.title')}`}
-        onClick={() => { setMethodOpen(false); setOpen(!open) }}
-      >
-        <span className="dsn-headText">
-          <span className="dsn-name">{t('card.title')}</span>
-          <span className="dsn-description">{t('card.description')}</span>
-        </span>
-        {dirty ? <span className="dsn-pending">{t('card.unsaved')}</span> : null}
-        <IconChevronDownOutlineRegular className={open ? 'dsn-chevron dsn-chevronOpen' : 'dsn-chevron'} />
-      </Button>
-      {open
-        ? (
-          <div className="dsn-body">
-            {!writable ? <p className="dsn-readOnly" role="status">{t('card.readOnly')}</p> : null}
-
-            <div className="dsn-field">
-              <div className="dsn-statusRow">
-                <span className="dsn-statusLabel">{t('perm.label')}</span>
-                <span className={badgeClass}>{t(PERMISSION_LABEL[permission])}</span>
-              </div>
-              <p className="dsn-hint">{t(PERMISSION_HINT[permission])}</p>
-              {notice !== null ? <p className="dsn-hint" role="status">{t(notice)}</p> : null}
-              <div className="dsn-actions">
-                {env?.supported === true && permission === 'default'
-                  ? (
-                    <Button type="button" variant="outline" size="sm" onClick={ask}>
-                      {t('action.request')}
-                    </Button>
-                  )
-                  : null}
-                {env?.supported === true
-                  ? (
-                    <Button type="button" variant="outline" size="sm" disabled={permission !== 'granted'} onClick={test}>
-                      {t('action.test')}
-                    </Button>
-                  )
-                  : (
-                    <Button type="button" variant="outline" size="sm" onClick={() => { setEnv(environment?.() ?? null); setNotice(null) }}>
-                      {t('action.refresh')}
-                    </Button>
-                  )}
-              </div>
-              <p className="dsn-hint">{t('trigger.label')}：{describeTrigger(trigger, t)}</p>
-            </div>
-
-            {FIELDS.map(({ key, label, hint }) => (
-              <div className="dsn-field" key={key}>
-                <div className="dsn-toggleRow">
-                  <span className="dsn-toggleLabel">{t(label)}</span>
-                  <Switch
-                    checked={draft[key]}
-                    label={t(label)}
-                    disabled={disabled}
-                    onChange={() => {
-                      setFailed(false)
-                      setDraft((value) => ({ ...value, [key]: !value[key] }))
-                    }}
-                  />
-                </div>
-                <p className="dsn-hint">{t(hint)}</p>
-              </div>
-            ))}
-
-            <p className="dsn-section">{t('push.section')}</p>
-
-            <div className="dsn-field">
-              <div className="dsn-toggleRow">
-                <span className="dsn-toggleLabel">{t('push.field.enabled')}</span>
-                <Switch
-                  checked={draft.endpointEnabled}
-                  label={t('push.field.enabled')}
-                  disabled={disabled}
-                  onChange={() => { patch({ endpointEnabled: !draft.endpointEnabled }) }}
-                />
-              </div>
-              <p className="dsn-hint">{t('push.field.enabled.desc')}</p>
-            </div>
-
-            <div className="dsn-field">
-              <label className="dsn-toggleLabel" htmlFor="dsn-push-url">{t('push.field.url')}</label>
-              <Input
-                id="dsn-push-url"
-                className="dsn-input"
-                value={draft.endpointUrl}
-                disabled={disabled}
-                placeholder={t('push.field.url.placeholder')}
-                onChange={(event) => { patch({ endpointUrl: event.target.value }) }}
-              />
-              <p className="dsn-hint">{t('push.field.url.desc')}</p>
-            </div>
-
-            <div className="dsn-field">
-              <label className="dsn-toggleLabel" htmlFor="dsn-push-method">{t('push.field.method')}</label>
-              <Menu
-                open={methodOpen && !disabled}
-                portal
-                autoFocus
-                selectedId={draft.endpointMethod}
-                items={ENDPOINT_METHODS.map(method => ({ id: method, label: method }))}
-                onSelect={(id) => {
-                  const method = ENDPOINT_METHODS.find(candidate => candidate === id)
-                  if (method !== undefined) patch({ endpointMethod: method })
-                  setMethodOpen(false)
-                }}
-                onClose={() => { setMethodOpen(false) }}
-                anchor={(
-                  <Button
-                    id="dsn-push-method"
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="dsn-method"
-                    disabled={disabled}
-                    aria-label={t('push.field.method')}
-                    aria-haspopup="menu"
-                    aria-expanded={methodOpen && !disabled}
-                    onClick={() => { setMethodOpen(!methodOpen) }}
-                  >
-                    {draft.endpointMethod}
-                    <IconChevronDownOutlineRegular />
-                  </Button>
-                )}
-              />
-              <p className="dsn-hint">{t('push.field.method.desc')}</p>
-            </div>
-
-            <div className="dsn-field">
-              <span className="dsn-toggleLabel">{t('push.field.headers')}</span>
-              {draft.endpointHeaders.map((row, index) => (
-                // Rows are positional and have no stable identity of their own.
-                // eslint-disable-next-line react/no-array-index-key
-                <div className="dsn-headerRow" key={index}>
-                  <Input
-                    className="dsn-input dsn-headerName"
-                    value={row.name}
-                    disabled={disabled}
-                    placeholder={t('push.field.headers.name')}
-                    aria-label={`${t('push.field.headers.name')} ${index + 1}`}
-                    onChange={(event) => { setHeader(index, { name: event.target.value }) }}
-                  />
-                  <Input
-                    className="dsn-input dsn-headerValue"
-                    value={row.value}
-                    disabled={disabled}
-                    placeholder={t('push.field.headers.value')}
-                    aria-label={`${t('push.field.headers.value')} ${index + 1}`}
-                    onChange={(event) => { setHeader(index, { value: event.target.value }) }}
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost" size="sm"
-                    disabled={disabled}
-                    aria-label={`${t('push.field.headers.remove')} ${index + 1}`}
-                    onClick={() => {
-                      patch({ endpointHeaders: draft.endpointHeaders.filter((_, at) => at !== index) })
-                    }}
-                  >
-                    <IconCloseOutlineRegular />
-                  </Button>
-                </div>
-              ))}
-              <div className="dsn-actions">
-                <Button
-                  type="button"
-                  variant="outline" size="sm"
-                  disabled={disabled}
-                  onClick={() => { patch({ endpointHeaders: [...draft.endpointHeaders, { name: '', value: '' }] }) }}
-                >
-                  <IconPlusOutlineRegular />
-                  {t('push.field.headers.add')}
-                </Button>
-              </div>
-              <p className="dsn-hint">{t('push.field.headers.desc')}</p>
-            </div>
-
-            <div className="dsn-field">
-              <label className="dsn-toggleLabel" htmlFor="dsn-push-body">{t('push.field.body')}</label>
-              <textarea
-                id="dsn-push-body"
-                className="dsn-textarea"
-                value={draft.endpointBody}
-                disabled={disabled}
-                placeholder={t('push.field.body.placeholder')}
-                onChange={(event) => { patch({ endpointBody: event.target.value }) }}
-              />
-              <p className="dsn-hint">{t('push.field.body.desc')}</p>
-              <p className="dsn-hint">{t('push.field.variables')}</p>
-            </div>
-
-            <div className="dsn-field">
-              <label className="dsn-toggleLabel" htmlFor="dsn-push-icon">{t('push.field.icon')}</label>
-              <Input
-                id="dsn-push-icon"
-                className="dsn-input"
-                value={draft.endpointIcon}
-                disabled={disabled}
-                placeholder={t('push.field.icon.placeholder')}
-                onChange={(event) => { patch({ endpointIcon: event.target.value }) }}
-              />
-              <p className="dsn-hint">{t('push.field.icon.desc')}</p>
-            </div>
-
-            <div className="dsn-field">
-              <div className="dsn-actions">
-                <Button type="button" variant="outline" size="sm" disabled={testing} onClick={runTest}>
-                  {t(testing ? 'push.test.sending' : 'push.test')}
-                </Button>
-              </div>
-              {pushNotice !== null ? <p className="dsn-hint" role="status">{pushNotice}</p> : null}
-            </div>
-
-            <div className="dsn-footer">
-              {failed ? <p className="dsn-failed" role="status">{t('card.failed')}</p> : null}
-              <Button type="button" variant="primary" size="sm" disabled={!dirty || disabled} onClick={save}>
-                {t(saving ? 'card.saving' : 'card.save')}
+    <SettingsForm
+      flushStart
+      labels={{
+        unavailable: t('card.unavailable'),
+        readOnly: t('card.readOnly'),
+        saveFailed: t('card.failed'),
+        save: t('card.save'),
+        saving: t('card.saving'),
+      }}
+      state={{
+        available: true,
+        writable,
+        dirty,
+        invalid: false,
+        saving,
+        failed,
+      }}
+      onSave={save}
+      onDiscard={discard}
+    >
+      <div className="dsn-sectionHead">
+        <h4 className="dsn-sectionTitle">{t('card.section.desktop')}</h4>
+        {dirty
+          ? (
+            <span className="dsn-dirtyActions">
+              <Tag tone="info">{t('card.unsaved')}</Tag>
+              <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={discard}>
+                {t('card.discard')}
               </Button>
-            </div>
+            </span>
+          )
+          : null}
+      </div>
+
+      <div className="dsn-field">
+        <div className="dsn-statusRow">
+          <span className="dsn-statusLabel">{t('perm.label')}</span>
+          <Tag tone={PERMISSION_TONE[permission]}>{t(PERMISSION_LABEL[permission])}</Tag>
+        </div>
+        <p className="dsn-hint">{t(PERMISSION_HINT[permission])}</p>
+        {notice !== null ? <p className="dsn-hint" role="status">{t(notice)}</p> : null}
+        <div className="dsn-actions">
+          {env?.supported === true && permission === 'default'
+            ? (
+              <Button type="button" variant="outline" size="sm" onClick={ask}>
+                {t('action.request')}
+              </Button>
+            )
+            : null}
+          {env?.supported === true
+            ? (
+              <Button type="button" variant="outline" size="sm" disabled={permission !== 'granted'} onClick={test}>
+                {t('action.test')}
+              </Button>
+            )
+            : (
+              <Button type="button" variant="outline" size="sm" onClick={() => { setEnv(environment?.() ?? null); setNotice(null) }}>
+                {t('action.refresh')}
+              </Button>
+            )}
+        </div>
+        <p className="dsn-hint">{t('trigger.label')}：{describeTrigger(trigger, t)}</p>
+      </div>
+
+      {FIELDS.map(({ key, label, hint }) => (
+        <div className="dsn-field" key={key}>
+          <div className="dsn-toggleRow">
+            <span className="dsn-toggleLabel">{t(label)}</span>
+            <Switch
+              checked={draft[key]}
+              label={t(label)}
+              disabled={disabled}
+              onChange={() => {
+                setFailed(false)
+                setDraft((value) => ({ ...value, [key]: !value[key] }))
+              }}
+            />
           </div>
-        )
-        : null}
-    </li>
+          <p className="dsn-hint">{t(hint)}</p>
+        </div>
+      ))}
+
+      <div className="dsn-sectionHead dsn-sectionHeadSpaced">
+        <h4 className="dsn-sectionTitle">{t('push.section')}</h4>
+      </div>
+
+      <div className="dsn-field">
+        <div className="dsn-toggleRow">
+          <span className="dsn-toggleLabel">{t('push.field.enabled')}</span>
+          <Switch
+            checked={draft.endpointEnabled}
+            label={t('push.field.enabled')}
+            disabled={disabled}
+            onChange={() => { patch({ endpointEnabled: !draft.endpointEnabled }) }}
+          />
+        </div>
+        <p className="dsn-hint">{t('push.field.enabled.desc')}</p>
+      </div>
+
+      <div className="dsn-field">
+        <label className="dsn-toggleLabel" htmlFor={urlId}>{t('push.field.url')}</label>
+        <Input
+          id={urlId}
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby={urlHintId}
+          className="dsn-input"
+          value={draft.endpointUrl}
+          disabled={disabled}
+          placeholder={t('push.field.url.placeholder')}
+          onChange={(event) => { patch({ endpointUrl: event.target.value }) }}
+        />
+        <p id={urlHintId} className="dsn-hint">{t('push.field.url.desc')}</p>
+      </div>
+
+      <div className="dsn-field">
+        <label className="dsn-toggleLabel" htmlFor={methodId}>{t('push.field.method')}</label>
+        <div className="dsn-methodAnchor">
+          <Menu
+            open={methodOpen && !disabled}
+            portal
+            autoFocus
+            selectedId={draft.endpointMethod}
+            items={ENDPOINT_METHODS.map(method => ({ id: method, label: method }))}
+            onSelect={(id) => {
+              const method = ENDPOINT_METHODS.find(candidate => candidate === id)
+              if (method !== undefined) patch({ endpointMethod: method })
+              setMethodOpen(false)
+            }}
+            onClose={() => { setMethodOpen(false) }}
+            anchor={(
+              <Button
+                id={methodId}
+                type="button"
+                variant="outline"
+                size="sm"
+                className="dsn-method"
+                disabled={disabled}
+                aria-label={t('push.field.method')}
+                aria-describedby={methodHintId}
+                aria-haspopup="menu"
+                aria-expanded={methodOpen && !disabled}
+                onClick={() => { setMethodOpen(!methodOpen) }}
+              >
+                {draft.endpointMethod}
+                <IconChevronDownOutlineRegular aria-hidden="true" />
+              </Button>
+            )}
+          />
+        </div>
+        <p id={methodHintId} className="dsn-hint">{t('push.field.method.desc')}</p>
+      </div>
+
+      <div className="dsn-field">
+        <span className="dsn-toggleLabel">{t('push.field.headers')}</span>
+        {draft.endpointHeaders.map((row, index) => (
+          // Rows are positional and have no stable identity of their own.
+          // eslint-disable-next-line react/no-array-index-key
+          <div className="dsn-headerRow" key={index}>
+            <Input
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="dsn-input dsn-headerName"
+              value={row.name}
+              disabled={disabled}
+              placeholder={t('push.field.headers.name')}
+              aria-label={`${t('push.field.headers.name')} ${index + 1}`}
+              onChange={(event) => { setHeader(index, { name: event.target.value }) }}
+            />
+            <Input
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              className="dsn-input dsn-headerValue"
+              value={row.value}
+              disabled={disabled}
+              placeholder={t('push.field.headers.value')}
+              aria-label={`${t('push.field.headers.value')} ${index + 1}`}
+              onChange={(event) => { setHeader(index, { value: event.target.value }) }}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              aria-label={`${t('push.field.headers.remove')} ${index + 1}`}
+              onClick={() => {
+                patch({ endpointHeaders: draft.endpointHeaders.filter((_, at) => at !== index) })
+              }}
+            >
+              <IconCloseOutlineRegular aria-hidden="true" />
+            </Button>
+          </div>
+        ))}
+        <div className="dsn-actions">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled}
+            onClick={() => { patch({ endpointHeaders: [...draft.endpointHeaders, { name: '', value: '' }] }) }}
+          >
+            <IconPlusOutlineRegular aria-hidden="true" />
+            {t('push.field.headers.add')}
+          </Button>
+        </div>
+        <p className="dsn-hint">{t('push.field.headers.desc')}</p>
+      </div>
+
+      <div className="dsn-field">
+        <label className="dsn-toggleLabel" htmlFor={bodyId}>{t('push.field.body')}</label>
+        <textarea
+          id={bodyId}
+          className="dsn-textarea"
+          spellCheck={false}
+          aria-describedby={`${bodyHintId} ${bodyVarsId}`}
+          value={draft.endpointBody}
+          disabled={disabled}
+          placeholder={t('push.field.body.placeholder')}
+          onChange={(event) => { patch({ endpointBody: event.target.value }) }}
+        />
+        <p id={bodyHintId} className="dsn-hint">{t('push.field.body.desc')}</p>
+        <p id={bodyVarsId} className="dsn-hint">{t('push.field.variables')}</p>
+      </div>
+
+      <div className="dsn-field">
+        <label className="dsn-toggleLabel" htmlFor={iconId}>{t('push.field.icon')}</label>
+        <Input
+          id={iconId}
+          type="url"
+          inputMode="url"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          aria-describedby={iconHintId}
+          className="dsn-input"
+          value={draft.endpointIcon}
+          disabled={disabled}
+          placeholder={t('push.field.icon.placeholder')}
+          onChange={(event) => { patch({ endpointIcon: event.target.value }) }}
+        />
+        <p id={iconHintId} className="dsn-hint">{t('push.field.icon.desc')}</p>
+      </div>
+
+      <div className="dsn-field">
+        <div className="dsn-actions">
+          <Button type="button" variant="outline" size="sm" disabled={testing} onClick={runTest}>
+            {t(testing ? 'push.test.sending' : 'push.test')}
+          </Button>
+        </div>
+        {pushNotice !== null ? <p className="dsn-hint" role="status">{pushNotice}</p> : null}
+      </div>
+    </SettingsForm>
   )
 }
 

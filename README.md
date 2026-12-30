@@ -4,14 +4,14 @@ English | [中文说明](README.zh.md)
 
 Desktop notifications and configurable HTTP pushes for DeepSeek Harness. Get a reminder when a task stops running or needs approval, an answer, or plan review. Clicking a desktop notification returns you to its session.
 
-This release targets npm **DSH 0.4.0-rc.1**. MIT licensed.
+This release targets npm **DSH 0.4.0-rc.2** (also compatible with 0.4.0-rc.1). MIT licensed.
 
 ## Install
 
 The plugin is published on npm; no source build is needed:
 
 ```sh
-dsh plugin --profile web add @mill413/dsh-notify@0.4.6
+dsh plugin --profile web add @mill413/dsh-notify@0.5.0
 ```
 
 Use the DSH CLI that runs your target profile, with the same `DSH_HOME`. If you use Launcher, use its configured `DSH_LAUNCHER_DSH_COMMAND`. The package includes its bundle patch; do not edit the host or profile manually.
@@ -31,7 +31,7 @@ Subagent completion does not produce a separate completion alert; subagent appro
 
 ## Use
 
-1. Open **Plugins → Desktop notifications (dsh-notify)** and expand its settings.
+1. Open **Plugins → Desktop notifications (dsh-notify)** to view its settings.
 2. Grant browser notification permission, then send a test notification.
 3. Choose completion, attention-needed and background-only preferences, then save.
 4. For HTTP delivery, configure your endpoint and request, test it, then enable and save.
